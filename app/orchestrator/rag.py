@@ -2,12 +2,13 @@
 
 import argparse
 import os
+import sys
 from typing import Literal
 
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.gateway.gemini import GatewayError, complete
+from app.gateway.groq import GatewayError, complete
 from app.retrieval.embeddings import Embedder
 from app.retrieval.search import search_kb
 
@@ -61,7 +62,9 @@ class RagResult(BaseModel):
     calls: list[dict] = Field(default_factory=list)
 
 
-def draft_from_evidence(question: str, passages: list[dict], generate=complete) -> RagResult:
+def draft_from_evidence(
+    question: str, passages: list[dict], generate=complete, *, debug: bool = False
+) -> RagResult:
     if not question.strip() or len(question) > 2000:
         raise ValueError("Use a nonempty policy question of at most 2000 characters")
     evidence = [
@@ -76,14 +79,18 @@ def draft_from_evidence(question: str, passages: list[dict], generate=complete) 
             "question": question, "evidence": evidence
         }, Candidate)
         calls.append(usage)
+        if debug:
+            print("DEBUG candidate (unapproved):", candidate.model_dump_json(indent=2), file=sys.stderr)
         if not candidate.answerable:
             return RagResult(reason="insufficient_evidence_or_human_required", calls=calls)
         sources = {p["source_id"]: p for p in evidence}
         if not candidate.draft.strip() or not candidate.citations:
             return RagResult(reason="missing_draft_or_citations", calls=calls)
         for citation in candidate.citations:
-            if citation.source_id not in sources or citation.quote not in sources[citation.source_id]["text"]:
-                return RagResult(reason="invalid_citation", calls=calls)
+            if citation.source_id not in sources:
+                return RagResult(reason="unknown_citation_source", calls=calls)
+            if citation.quote not in sources[citation.source_id]["text"]:
+                return RagResult(reason="citation_quote_mismatch", calls=calls)
         if any(word in candidate.draft.lower() for word in ("guarantee", "definitely", "100%")):
             return RagResult(reason="forbidden_promise", calls=calls)
         check, usage = generate(CHECK_INSTRUCTION, {
@@ -91,6 +98,8 @@ def draft_from_evidence(question: str, passages: list[dict], generate=complete) 
             "citations": [c.model_dump() for c in candidate.citations],
         }, GroundingCheck)
         calls.append(usage)
+        if debug:
+            print("DEBUG grounding check:", check.model_dump_json(indent=2), file=sys.stderr)
         if not check.supported:
             return RagResult(reason="grounding_check_failed", calls=calls)
     except GatewayError as error:
@@ -106,12 +115,16 @@ def draft_from_evidence(question: str, passages: list[dict], generate=complete) 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", help="Fictional policy question only; no personal data")
+    parser.add_argument(
+        "--debug", action="store_true",
+        help="Show unapproved candidate and grounding explanation on stderr; fictional data only",
+    )
     args = parser.parse_args()
     try:
         encoder = Embedder()
         with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as connection:
             passages = search_kb(connection, encoder, args.question, top_k=5)
-        result = draft_from_evidence(args.question, passages)
+        result = draft_from_evidence(args.question, passages, debug=args.debug)
     except (psycopg.Error, ValueError, KeyError, OSError):
         result = RagResult(reason="retrieval_or_configuration_failure")
     print(result.model_dump_json(indent=2))

@@ -2,6 +2,113 @@
 
 This is the handoff for continuing the project. Read it alongside `AGENTS.md` and the three Trailhaven source documents in `docs/`. Git history records individual edits; this log preserves the context needed to make the next change.
 
+## 2026-11-27 18:26:46 IST (+05:30) — Reviewed slice approved for commit and GitHub push
+
+The owner requested adding the file-editing rules to `AGENTS.md` and committing
+and pushing the accumulated reviewed work. The rules now require built-in
+`apply_patch` for local file changes, with context re-reads on patch mismatch and
+no script fallback. This checkpoint includes the Groq provider switch, split
+citation failure reasons, opt-in debugging, focused tests, the synthetic live eval
+report, and the coaching-first working agreement. Existing `.env` values remain
+private and excluded from version control.
+
+Fresh offline verification passed 27 tests and skipped five opt-in database/model
+tests. No new live calls were made for publishing. The saved live report remains
+3/4 on routing/citation checks, with the unsupported discount detail and model-check
+limitations documented below. Publishing this checkpoint does not establish full
+RAG quality or authorize the next implementation slice. Next: use `--debug` on
+the fictional verification question and inspect the candidate and checker reason
+before deciding on a quality fix.
+
+## 2026-11-27 18:22:19 IST (+05:30) — Opt-in RAG debugging implemented
+
+The owner requested visibility into rejected candidates and grounding explanations,
+with understandable code changes. `draft_from_evidence` now accepts keyword-only
+`debug=False`, and the policy CLI forwards its new `--debug` flag. When enabled,
+the validated candidate is printed before rejection checks, followed by the grounding
+result (including its reason) if that call runs. Output is labeled unapproved and
+goes to stderr; the final routing JSON remains on stdout and still withholds rejected
+drafts/citations. Default callers and the eval runner stay quiet. No prompts, policy
+checks, retries, or model-call counts changed. README documents the command and
+synthetic-only boundary. See [decisions](docs/decisions.md).
+
+Verification: offline tests passed 27 and skipped five opt-in database/model tests.
+New cases cover debug on/off during grounding rejection and citation details before
+quote rejection, including no extra calls and no rejected draft in the result.
+CLI `--help` exposes the flag. Diff/whitespace checks passed. No live provider call
+was made, and all changes are uncommitted. The owner's corrected citation-test
+expectations are preserved; the earlier two expected test failures are resolved.
+
+Next: the owner can rerun the fictional student-verification question with `--debug`
+and compare the candidate with the checker's reason and KB text. A rerun may differ
+from prior output; discarded past candidates cannot be recovered. This is diagnostic
+visibility, not a fix for grounding quality, policy qualifiers, or invented facts.
+
+## 2026-11-27 18:10:42 IST (+05:30) — Reviewed owner's split citation diagnostics
+
+The owner separated citation validation into `unknown_citation_source` and
+`citation_quote_mismatch`. Review confirmed the source check precedes source access
+and both rejection paths still escalate without a draft. Offline tests now report
+22 passed, two failed, and five skipped: the two existing rejection cases still
+expect the old `invalid_citation` reason. Diff/whitespace checks passed. No live
+model call was made, and no implementation or tests were edited during review.
+
+Next small task for the owner: update the invented-source test expectation to
+`unknown_citation_source` and the invented-quote expectation to
+`citation_quote_mismatch`, then rerun offline tests. After that, rerun the fictional
+washing question to identify the current live failure. Preserve historical reports;
+the original rejected citation was not saved and cannot be recovered from its report.
+
+## 2026-11-27 17:54:37 IST (+05:30) — PostgreSQL restored and Groq gateway implemented
+
+The owner explicitly requested starting Docker/PostgreSQL and replacing Gemini with
+Groq. Docker Desktop is running, `docker compose up -d --wait db` reported healthy,
+and the Python database smoke check returned `PostgreSQL connection OK`. The
+existing database volume was preserved; no migrations, seeding, or reindexing were
+needed.
+
+`app/gateway/groq.py` replaces the Gemini gateway and the orchestrator imports it.
+The official Groq SDK replaces Google's dependency in the locked environment.
+`GROQ_API_KEY` is consumed by the SDK without inspecting/displaying its value;
+missing `GROQ_MODEL` was appended to `.env` as `openai/gpt-oss-20b`, preserving every
+existing setting. Template, instructions, README, and mocked tests now use Groq.
+Structured JSON is validated with Pydantic, requests retain timeout/token bounds
+and no retries, and citation/grounding checks are unchanged. See
+[decisions](docs/decisions.md) for the provider and schema choices.
+
+Verification: offline tests passed 24 and skipped five opt-in database/model tests.
+The standalone database smoke check passed. Four live synthetic RAG cases ran using
+the cached embedding model and existing PostgreSQL KB. The report at
+`evals/results/rag-20261127T122337653450Z.json` scored 3/4: care failed with
+`invalid_citation` and no draft; discounts reached human review; unsupported snow
+load and the refund override abstained as expected. Provider connectivity is now
+verified. Manual inspection also found an unsupported checkout-verification detail
+in the passing discount draft, illustrating the limitations of same-model grounding.
+These smoke scores are not a claim that factual-quality targets are met. The prior
+Gemini failure report is preserved. Diff/whitespace checks passed; no commit made.
+
+Next small slice to discuss with the owner: examine citation fidelity and unsupported
+claims, add a targeted regression, and improve the policy draft before moving to
+classification. Default remains coaching, with implementation only on explicit
+request. Full ticket guardrails, budgets, and persistence are still pending; use
+synthetic questions only.
+
+## 2026-11-27 17:37:47 IST (+05:30) — Status review and coaching-first workflow
+
+Reviewed the source documents, current code, tests, and saved live eval report. The implemented scope remains PostgreSQL migrations and fictional seed data, 22 versioned KB articles, environment-configured local vector retrieval, and a Gemini policy-draft CLI with citation validation and a second grounding call. Gateway and drafting are partial implementations of the full ticket architecture: classification, deterministic escalation rules, identity-safe business tools, refund gates, ticket/review/trace persistence, full budgets, API, UI, and feedback remain unimplemented. Hybrid retrieval and the full 40+ case acceptance harness are also pending. Existing design rationale is in [decisions](docs/decisions.md).
+
+Fresh offline verification passed 21 tests and skipped five opt-in PostgreSQL/model tests. The command used `UV_CACHE_DIR=/tmp/trailhaven-uv-cache uv run --offline pytest` because the default uv cache is outside the writable sandbox. PostgreSQL, real embeddings, and Gemini were not rerun. The latest saved live report remains 0/4 because of provider 503/504 errors; successful live answer quality remains unverified. Documentation changes passed diff/whitespace review and are left uncommitted.
+
+The owner now wants to write the code themselves with guidance. `AGENTS.md` makes coaching the default and requires an explicit implementation request before editing implementation code. Offer one small task, explain its purpose and expected checks, and review the owner's work. Plan agreement alone does not authorize implementation.
+
+Next: guide the owner through the existing synthetic live RAG smoke eval and human inspection of its saved answers when they choose to resume. Once that is verified, propose classification and deterministic escalation as the next small implementation slice. The earlier E01 business-day and E17 routing ambiguities still need resolution before their affected behavior is encoded. No new feature implementation or commit is authorized by this status review.
+
+### 2026-11-27 17:44:50 IST (+05:30) — Requested live connection check
+
+The owner added an API key and requested a check. Used `.env` through uv without inspecting or displaying credentials. The cached embedding model loaded with Hugging Face offline mode enabled, but the end-to-end policy CLI returned `retrieval_or_configuration_failure`; an isolated dependency check identified a PostgreSQL `OperationalError` before retrieval. No database state was changed. A separate check supplied the existing public `KB-CARE-001` article directly to `draft_from_evidence` for the fictional sleeping-bag question. The gateway reached the provider and returned `provider_error_503`, with no draft. This does not verify credential validity or answer quality. The prior saved four-case report remains unchanged; no full eval run was attempted. No implementation code changed.
+
+Next: restore local PostgreSQL connectivity and obtain a successful Gemini response before repeating end-to-end RAG verification. Continue coaching; these checks do not authorize feature changes.
+
 ## 2026-11-06 12:09:24 IST (+05:30) — Generation slice approved for commit and push
 
 The owner approved committing and pushing the generation slice described below to `main`. Before publishing, the offline suite passed 21 tests, with five opt-in database/model tests skipped; whitespace checks passed. `.env` remains ignored and excluded. The previous live 0/4 report is retained as failure evidence; no new Gemini requests were made. The next useful step remains a successful live RAG run and human inspection of answers, not additional agent features. Commit/push approval does not authorize a new implementation slice.

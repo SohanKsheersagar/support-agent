@@ -110,3 +110,39 @@ mention of “200” was clarified as a typo, not a request for 200 test cases.
 
 References: [Google Gen AI SDK](https://googleapis.github.io/python-genai/)
 and [structured outputs](https://aistudio.google.com/docs/structured-output).
+
+## 2026-11-27 — Groq replaces Gemini for policy drafts
+
+The owner switched providers and requested Groq support. Replace the Google SDK
+with the official Groq SDK and keep the existing `complete()` interface, validation,
+usage metadata, and secret-safe failures. The SDK reads `GROQ_API_KEY`; `GROQ_MODEL`
+selects the model. The template uses `openai/gpt-oss-20b`, and that setting was appended
+to the local `.env` only because it was missing. Existing credentials/settings remain
+untouched. No multi-provider routing or fallback is needed for this slice.
+
+Use Groq's best-effort JSON Schema response format with the existing Pydantic
+schemas; validate the returned JSON locally before accepting it. This preserves
+the current schemas without introducing a schema-conversion layer. Models selected
+through `.env` must support JSON Schema output. Requests retain the 30-second
+SDK timeout, 2,048 completion-token cap, and no automatic retries. Citation and
+second-call grounding checks still run, and every accepted draft needs human review.
+
+Live provider success does not establish grounding quality. The first Groq report
+scored 3/4 on routing/citation smoke checks, but a passing discount draft included
+an unsupported claim about verification during checkout. Improve and test draft
+quality in a separate slice; do not weaken citation checks to improve the score.
+
+References: [Groq SDK](https://github.com/groq/groq-python) and
+[structured outputs](https://console.groq.com/docs/structured-outputs).
+
+## 2026-11-27 — Opt-in console diagnostics for fictional RAG questions
+
+Rejected candidates and checker explanations were discarded, making citation and
+grounding failures hard to inspect. Add a default-off `--debug` CLI flag and a
+keyword-only `debug` argument to the existing workflow, rather than changing the
+result schema or introducing a trace store. Print only the parsed candidate and
+parsed grounding result to stderr; no prompts, credentials, or retrieved internal
+passages are explicitly logged. The output may contain incorrect or unsafe model
+text, so label the candidate unapproved and restrict use to synthetic questions.
+This is not PII redaction or a production logging mechanism. Normal routing output
+continues to omit rejected drafts, and default tests/evals gain no debug output.

@@ -14,7 +14,8 @@ Read root `buildlog.md` before starting work for the implementation state, open 
 
 ## Small steps for learning
 
-- The user proposes the next step. Validate it, explain any corrections, and implement only the agreed small slice. Suggestions are not authorization to start the next slice.
+- Default to coaching: explain the next small task, why it matters, and how the user can check their work. Offer hints or short examples, then let the user write the code and bring it back for review.
+- The user proposes the next step. Validate it and explain any corrections. Edit implementation code only when the user explicitly asks for implementation; agreeing to a plan or asking for help is not implementation authorization. Implement only the requested small slice.
 - Use the ponytail skill strictly: make the smallest complete change, reuse existing code, and avoid speculative abstractions or dependencies.
 - Read affected code and callers before editing. Update affected tests, fixtures, and configuration together.
 - Keep functions focused and readable. Split by responsibility, not an arbitrary line count.
@@ -22,6 +23,12 @@ Read root `buildlog.md` before starting work for the implementation state, open 
 - Stop after that step so the user can review and understand it before proceeding.
 - Record implementation trade-offs and their rationale in `docs/decisions.md` when making them; routine changes do not need a decision entry.
 - Maintain root `buildlog.md` as a handoff: current capabilities, decisions and reasoning, verification evidence, unresolved issues, and a concrete next step. Update it when those change, using the actual timestamp and timezone. Consolidate routine setup work; do not transcribe prompts or list every file edit. Keep durable design rationale in `docs/decisions.md` and link to it when that file exists.
+
+## File editing rules
+
+- Always use the built-in `apply_patch` tool for all local file modifications, creations, and deletions.
+- Never use Python, `sed`, `awk`, `cat`, or shell redirection (`>`, `>>`) to write or modify source code files.
+- If `apply_patch` fails due to a context mismatch, re-read the exact lines of the file and retry `apply_patch` rather than falling back to a script.
 
 ## Implementation direction
 
@@ -44,7 +51,7 @@ Read root `buildlog.md` before starting work for the implementation state, open 
 
 Setup: `cp .env.example .env`, `uv sync --locked`, then `docker compose up -d --wait db` (requires a running Docker engine). Do not overwrite an existing `.env`.
 
-Use `.env` for local execution; `.env.example` is a committed template, not a runtime configuration file. Keep the template current, append only missing settings to existing `.env` files, and never display or inspect secret values. Gemini configuration uses `GEMINI_API_KEY` and `GEMINI_MODEL`; let the SDK use credentials without inspecting or displaying them.
+Use `.env` for local execution; `.env.example` is a committed template, not a runtime configuration file. Keep the template current, append only missing settings to existing `.env` files, and never display or inspect secret values. Groq configuration uses `GROQ_API_KEY` and `GROQ_MODEL`; let the SDK use credentials without inspecting or displaying them.
 
 Unit tests: `uv run pytest` (offline after dependency installation; no database required).
 
@@ -58,7 +65,7 @@ KB indexing: `uv run --env-file .env python -m app.retrieval.index`. Search: `uv
 
 Real-model retrieval tests: set both `TEST_DATABASE_URL` and `RUN_BGE_TESTS=1`, then run `uv run --env-file .env pytest`. This explicitly permits a first-use model download; default tests never load the embedding model. PostgreSQL must have pgvector available (the Compose image provides it).
 
-Policy draft CLI: `uv run --env-file .env python -m app.orchestrator.rag "fictional policy question"`. Live smoke evals: `uv run --env-file .env python -m evals.run_rag`. These call Gemini; use only synthetic questions while PII handling and full ticket guardrails remain unimplemented. Default unit tests simulate Gemini. Inspect saved live reports; provider errors are not answer-quality passes.
+Policy draft CLI: `uv run --env-file .env python -m app.orchestrator.rag "fictional policy question"`. Live smoke evals: `uv run --env-file .env python -m evals.run_rag`. These call Groq; use only synthetic questions while PII handling and full ticket guardrails remain unimplemented. Default unit tests simulate Groq. Inspect saved live reports; provider errors are not answer-quality passes.
 
 - New non-trivial logic needs a focused test or assert-based self-check; trivial documentation changes need no runtime tests.
 - Unit tests must run offline without API keys, paid calls, or live business systems.
